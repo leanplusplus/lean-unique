@@ -1,0 +1,142 @@
+#!/bin/sh
+# Mutation check: break one checker rule at a time and confirm the suite notices. A suite that
+# still passes with a rule removed is not testing that rule.
+#
+#   dec ignored  -> the checker stops seeing references being released, so it rejects a program
+#                   it should accept (Accept.lean fails to build)
+#   inc ignored  -> the checker stops seeing second references, so it accepts a program whose
+#                   marker fires (the expected errors in Reject.lean go missing)
+#   fields ignored -> a structure counts as unique even while one of its `@*` fields is held on
+#                   the side (an expected error in Structures.lean goes missing)
+#   never freed  -> releasing a structure no longer releases its fields, so taking a field out
+#                   of a unique structure is rejected (Structures.lean fails to build)
+#   slot kept    -> overwriting an array slot no longer releases what it held, so the row taken
+#                   out by `map` and `modify` is never unique (Elements.lean fails to build)
+#   no aliasing  -> two reads under different index variables are assumed to be different rows
+#                   (an expected error in Elements.lean goes missing)
+#   kept parts ignored -> a field or element handed elsewhere no longer costs its holder anything
+#                   (expected errors in Borrow.lean go missing)
+#   closure always moves -> a closure called twice, or while shared, is taken to hand over what it
+#                   captured untouched (expected errors in Closures.lean go missing)
+#   arguments trusted -> a function is taken to pass its parameter on to a closure as it arrived,
+#                   even after keeping a reference (an expected error in Closures.lean goes missing)
+#   given away, still in its field -> a field handed to someone else is taken to be untouched
+#                   because only its structure still holds it (an expected error in
+#                   Structures.lean goes missing)
+#   elements assumed -> a fresh result is taken to have unique elements whatever its callee said
+#                   (expected errors in Elements.lean go missing)
+#   joins all alike -> a join point is followed once whatever state a path arrives in, so what a
+#                   later path would have shown is missed (expected errors in Paths.lean and
+#                   elsewhere go missing)
+#   constants never functions -> a constant that holds a function is taken for plain data, so a
+#                   function with a contract can be put in a structure (expected errors in
+#                   Stored.lean go missing)
+#   claims cost nothing -> claiming a value leaves whoever else holds it holding a unique one (an
+#                   expected error in Claims.lean goes missing)
+#   hand-back ignored -> an update that can return its array untouched (out of range) is taken to
+#                   return a unique one always (an expected error in Prims.lean goes missing)
+#   unsettled summaries published -> a batch whose fixed point ran out of rounds is reported and
+#                   stored as if it had settled (the expected error in Rounds.lean goes missing)
+#   everything stripped -> `unique.strip` removes the markers of a function the checker rejected
+#                   (an expected `shared RC` in Strip.lean goes missing)
+#   first call will do -> an error is placed on the first call of the function, whichever variable
+#                   it is about (an expected position in Positions.lean changes)
+#   any value fills a field -> a value put into an unmarked field counts as held by the structure
+#                   alone, whoever else holds it (expected errors in Parts.lean go missing)
+#   promises unconditional -> what a callee promises about a field holds whatever was passed
+#                   in (an expected error in Parts.lean goes missing)
+#   any constructor is ours -> a result that is its caller's own when built one way is taken to
+#                   be so however it was built (an expected error in Parts.lean goes missing)
+#   one branch speaks for all -> a field promised on one path is promised on all (an expected
+#                   error in Parts.lean goes missing)
+#   parameter fields assumed -> a function that relies on a field of its parameter is taken at its
+#                   word whatever the caller passes (expected errors in Parts.lean go missing)
+#   any field may be relied on -> a function with a contract may rely on a field its parameter's
+#                   type does not mark (expected errors in Parts.lean and Structures.lean go missing)
+#   settled whenever -> a result that is its caller's own only when built one way may be
+#                   branched on after other calls have run (an expected error in Parts.lean goes missing)
+#   bang reads trusted -> `xs[i]!` is taken to return the element, though out of range it
+#                   returns a shared default (an expected error in Elements.lean goes missing)
+#   distrusted rows forgotten -> a row the checker stopped trusting no longer counts as held,
+#                   so its array keeps its promise (expected errors in Elements.lean go missing)
+#   flawed slot under another name -> a slot set to a shared value is forgotten when read under
+#                   a different index variable (an expected error in Elements.lean goes missing)
+#   deeper links assumed -> a value two fields down is taken to be held by its holder alone
+#                   once the first field is (an expected error in Parts.lean goes missing)
+#   errors on the declaration -> errors are not placed at all (every position in Positions.lean changes)
+set -e
+cd "$(dirname "$0")/.."
+file=Unique/Check.lean
+backup=$(mktemp)
+cp "$file" "$backup"
+trap 'cp "$backup" "$file"; rm -f "$backup"' EXIT
+
+# A mutation is "caught" when the build fails, so the build must pass to begin with.
+if ! lake build >/dev/null 2>&1; then echo "FAIL: the suite does not build before any mutation"; exit 1; fi
+
+mutate() {
+  name=$1; from=$2; to=$3
+  cp "$backup" "$file"
+  if ! grep -qF "$from" "$file"; then echo "FAIL: $name: rule not found in $file"; exit 1; fi
+  python3 - "$file" "$from" "$to" <<'PY'
+import sys
+path, old, new = sys.argv[1:]
+src = open(path).read()
+assert src.count(old) == 1, old
+open(path, "w").write(src.replace(old, new))
+PY
+  if lake build >/dev/null 2>&1; then
+    echo "FAIL: $name: the suite still passes with this rule removed"; exit 1
+  fi
+  echo "ok: $name is caught"
+}
+
+mutate "dec ignored" "go (st.release x n) k" "go st k"
+mutate "inc ignored" "go (st.addRef x n) k" "go st k"
+mutate "fields ignored" "soleRef o x && (st.heldChild? o).isNone" "soleRef o x"
+mutate "never freed" "if o.total == 0 && o.ext == .none && o.parent.isNone then st.free id else st" "st"
+mutate "slot kept" "if let some cid := a.slots.lookup k then st := st.orphan cid" "pure ()"
+mutate "no aliasing" "      else if !out.isEmpty then" "      else if false then"
+mutate "stored rows never alias" "    let others := out.filter fun cid => (st.getObj cid).ext == .none" "    let others : List Nat := []"
+mutate "stores never overwrite another name" "      let known := (a.slots.filter fun (k', _) => some k' != key?).map (·.2) ++ a.strays" "      let known : List Nat := []"
+mutate "reordered rows forgotten" "      let a := { a with strays := a.slots.map (·.2) ++ a.strays, slots := [] }" "      let a := { a with slots := [] }"
+mutate "kept parts ignored" "let some pid := (st.getObj id).parent | return st" "let some pid := (none : Option Nat) | return st"
+mutate "closure always moves" "let live := once && st.sole k" "let live := true"
+mutate "arguments trusted" "if st.exclusive a && st.elemsOk a == some #[{ param := i, elems := true }] then some i else none" "some i"
+mutate "given away, still in its field" "if o.total > 0 || o.parent.isSome then st.share a" "if o.total > 0 then st.share a"
+mutate "elements assumed" "let elems := elems.bind fun ds => if ds.all args.holds then some (rests ds) else none" "let elems := some (elems.elim #[] rests)"
+mutate "hand-back ignored" "deps := if handsBack then a.deps else #[]" "deps := #[]"
+mutate "joins all alike" "let key := s!\"{j.name}:{st.canon roots}\"" "let key := s!\"{j.name}\""
+mutate "constants never functions" "let closure? := (← constClosure? f).map fun (fn, held) => (fn, Array.replicate held none)" "let closure? : Option (Name × Array (Option Nat)) := none"
+mutate "claims cost nothing" "let st ← consume st y \"a claim\"" "let st := st.dropRef y"
+mutate "unsettled summaries published" "  unless converged do" "  unless true do"
+mutate "everything stripped" "if proved.contains d.name then return { d with value" "if true then return { d with value"
+mutate "any value fills a field" "else if tracked && st.exclusive a then" "else if tracked then"
+mutate "promises unconditional" "let kept (ds : Array Dep) : Option (Array Dep) := if ds.all args.holds then some (rests ds) else none" "let kept (ds : Array Dep) : Option (Array Dep) := some (rests ds)"
+mutate "any constructor is ours" "| none => { o with ext := .shared w }" "| none => { o with ext := .none }"
+mutate "settled whenever" "  let st := st.dropUnsure
+  let callee ← getCallee f" "  let callee ← getCallee f"
+mutate "bang reads trusted" "      if ep.orDefault then" "      if false then"
+mutate "distrusted rows forgotten" "      if !c.promised then none" "      if true then none"
+mutate "unknown fields are nobody's" "      { parent := some pid, ext := .shared w, promised := true, origin := s!\"a field of {yName}\" }" "      { parent := some pid, ext := .shared w }"
+mutate "parts of distrusted rows forgotten" "      else if c.holders.isEmpty then st.heldChild? c    -- a part of it may be held all the same" "      else if c.holders.isEmpty then none"
+mutate "flawed slot under another name" "      else if !a.flawed.isEmpty then" "      else if false then"
+mutate "deeper links assumed" "          if st.cleanChild id cid then (st.partAt cid rest).map (unionDep (st.getObj cid).deps) else none" "          if st.cleanChild id cid then some (st.getObj cid).deps else none"
+mutate "parameter fields assumed" "      | _ :: _ => ((argVar d.param).bind (st.partOk · d.part)).isSome" "      | _ :: _ => true"
+mutate "any field may be relied on" "if !dep.part.isEmpty then marked.contains dep" "if !dep.part.isEmpty then true"
+
+cp "$backup" "$file"
+file=Unique/Summary.lean
+cp "$file" "$backup"
+mutate "one branch speaks for all" "slots := joinSlots x.slots y.slots }" "slots := x.slots ++ y.slots.filter fun s => !x.slots.any (·.1 == s.1) }"
+
+# The pass that places errors lives in its own file.
+cp "$backup" "$file"
+file=Unique/Locate.lean
+cp "$file" "$backup"
+mutate "first call will do" "calls.find? (·.mentions) <|> calls[0]?" "calls[0]?"
+mutate "errors on the declaration" "(locate trees f <|> declName? stx).getD stx" "(declName? stx).getD stx"
+
+cp "$backup" "$file"
+lake build >/dev/null 2>&1
+echo "ok: original restored and building"

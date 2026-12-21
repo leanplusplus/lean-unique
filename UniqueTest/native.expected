@@ -1,0 +1,132 @@
+accept 122
+shared RC uniq:bump/xs
+twice 3
+shared RC uniq:bump/xs
+alias 3
+shared RC uniq:leak/result
+leak 6
+shared RC uniq:lent/result
+lent 3
+shared RC uniq:bump/xs
+condBad 3
+shared RC uniq:bumpCall/xs
+needsUnique 6
+shared RC uniq:bump/xs
+literal 3
+shared RC uniq:bump/xs
+twoFresh 3
+shared RC uniq:bump/xs
+keptAlive 6
+viaUnknown 3
+counters 10
+shared RC uniq:Counter.peekSteal/result
+peekSteal 0
+shared RC uniq:Counter.stealShared/result
+stealShared 0
+shared RC uniq:Tagged.steal/result
+taggedSteal 6
+shared RC uniq:Counter.steal/result
+fromShared 6
+shared RC uniq:bump/xs
+keepBuf 1
+shared RC uniq:bump/xs
+dupBuf 1
+shared RC uniq:bumpCall/xs
+givenAway 5
+elements 19
+put 14
+shared RC uniq:bump/xs
+unmarked 2
+shared RC uniq:bump/xs
+shared RC uniq:bump/xs
+sameRows 3
+shared RC uniq:bump/xs
+addShared 6
+shared RC uniq:bump/xs
+twoOut 4
+shared RC uniq:bump/xs
+keepRow 4
+shared RC uniq:bump/xs
+twoSlots 4
+lend 5
+shared RC uniq:bump/xs
+keepPart 4
+shared RC uniq:bump/xs
+keepBufVia 1
+shared RC uniq:bump/xs
+keepBoxed 2
+shared RC uniq:bump/xs
+localStore 2
+closures 12
+shared RC uniq:bump/xs
+twiceK 3
+shared RC uniq:bump/xs
+reused 3
+shared RC uniq:bump/xs
+capShared 3
+shared RC uniq:bump/xs
+keptArg 3
+shared RC uniq:swapFar/result
+swapFar 6
+shared RC uniq:byteSetFar/result
+byteSetFar 4
+shared RC uniq:copyFar/result
+copyFar 4
+prims 8
+manyBranches 6
+shared RC uniq:bump/xs
+shared RC uniq:bump/xs
+spare 6
+shared RC uniq:bumpBy/xs
+table 8
+shared RC uniq:bumpWith/xs
+tableHeld 8
+shared RC uniq:bumpWith/xs
+tableImported 8
+trueClaim 3
+shared RC claim:a slot's state
+shared RC uniq:bump/xs
+falseClaim 6
+shared RC uniq:kept/xs
+kept 6
+stripped 6
+shared RC uniq:strippedBad/result
+strippedBad 6
+parts 64
+shared RC uniq:bumpCall/xs
+useAliased 6
+shared RC uniq:bumpCall/xs
+keepPair 10
+shared RC uniq:bumpCall/xs
+useCountOf 9
+shared RC uniq:Parts.takeFst/result
+shared RC uniq:bumpCall/xs
+useTakeShared 6
+shared RC uniq:bumpCall/xs
+useSplitShared 10
+shared RC uniq:bump/xs
+heldTwo 11
+shared RC uniq:bumpCall/xs
+flawedAlias 24
+shared RC uniq:bump/xs
+storedThenTwo 18
+shared RC uniq:bump/xs
+overwrittenThenTwo 22
+shared RC uniq:bump/xs
+storedThenOne 18
+shared RC uniq:bump/xs
+heldAcrossSwap 6
+shared RC uniq:bumpCall/xs
+heldPart 3
+shared RC uniq:bumpCall/xs
+popPush 24
+shared RC uniq:bumpCall/xs
+heldPartHand 5
+shared RC uniq:bumpCall/xs
+heldOne 5
+useNested 6
+shared RC uniq:bumpCall/xs
+useNestedTwice 6
+shared RC uniq:Parts.CounterL.push/c
+deepHeld 6
+recursive 18
